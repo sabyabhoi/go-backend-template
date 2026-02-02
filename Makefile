@@ -1,4 +1,10 @@
-.PHONY: all build run test clean sqlc migrate-up migrate-down lint fmt help
+.PHONY: all build run test clean sqlc migrate-up migrate-down migrate-force lint fmt help
+
+# Load .env file if it exists
+ifneq (,$(wildcard ./.env))
+    include .env
+    export
+endif
 
 # Go parameters
 GOCMD=go
@@ -13,6 +19,7 @@ GOFMT=gofmt
 # Tools (check PATH first, fallback to ~/go/bin)
 SQLC=$(shell which sqlc 2>/dev/null || echo $(HOME)/go/bin/sqlc)
 GOLANGCI_LINT=$(shell which golangci-lint 2>/dev/null || echo $(HOME)/go/bin/golangci-lint)
+MIGRATE=$(shell which migrate 2>/dev/null || echo $(HOME)/go/bin/migrate)
 
 # Binary name
 BINARY_NAME=server
@@ -81,18 +88,20 @@ lint:
 	@echo "Running linter..."
 	$(GOLANGCI_LINT) run
 
-## migrate-up: Run database migrations (requires migrate CLI)
+## migrate-up: Run database migrations
 migrate-up:
 	@echo "Running migrations..."
-	@echo "Note: This requires the 'migrate' CLI tool"
-	@echo "Install with: go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest"
-	@echo "Run: migrate -path sql/schema -database \"postgres://user:pass@localhost:5432/dbname?sslmode=disable\" up"
+	$(MIGRATE) -path sql/schema -database "postgres://$(DB_USER):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=$(DB_SSLMODE)" up
 
-## migrate-down: Rollback database migrations
+## migrate-down: Rollback database migrations (1 step)
 migrate-down:
 	@echo "Rolling back migrations..."
-	@echo "Note: This requires the 'migrate' CLI tool"
-	@echo "Run: migrate -path sql/schema -database \"postgres://user:pass@localhost:5432/dbname?sslmode=disable\" down 1"
+	$(MIGRATE) -path sql/schema -database "postgres://$(DB_USER):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=$(DB_SSLMODE)" down 1
+
+## migrate-force: Force set migration version (use with caution)
+migrate-force:
+	@echo "Forcing migration version to $(VERSION)..."
+	$(MIGRATE) -path sql/schema -database "postgres://$(DB_USER):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=$(DB_SSLMODE)" force $(VERSION)
 
 ## db-create: Create the database (PostgreSQL)
 db-create:
